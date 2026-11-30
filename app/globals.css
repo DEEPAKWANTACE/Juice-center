@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* The design is deliberately light-only: surfaces are explicit light colours, so honouring a
+   phone's dark mode would give light text on light cards. */
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Touch targets: every control is at least 44px tall (WCAG 2.5.5 / Apple HIG).
+   Checkboxes/radios/file inputs are sized through their wrapping <label> instead. */
+@layer base {
+  button,
+  select,
+  summary,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]) {
+    min-height: 2.75rem;
+  }
+}

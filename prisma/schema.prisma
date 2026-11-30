@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// See docs/database-design.md. Money is integer paise.
+// CHECK constraints and partial unique indexes live in the migration SQL
+// (Prisma cannot express them) -- do not remove them when re-generating.
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  name         String
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  products  Product[]
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+model Product {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId   String      @map("category_id") @db.Uuid
+  name         String
+  description  String?
+  pricePaise   Int         @map("price_paise")
+  imagePath    String?     @map("image_path")
+  isAvailable  Boolean     @default(true) @map("is_available")
+  sortOrder    Int         @default(0) @map("sort_order")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  category     Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems   OrderItem[]
+
+  @@index([categoryId, sortOrder])
+  @@index([isAvailable])
+  @@map("products")
+}
+
+model QrCode {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code      String   @unique
+  label     String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  orders    Order[]
+
+  @@map("qr_codes")
+}
+
+model Order {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId       String      @unique @map("public_id")
+  businessDate   DateTime    @map("business_date") @db.Date
+  orderNumber    Int         @map("order_number")
+  status         OrderStatus @default(PENDING)
+  totalPaise     Int         @map("total_paise")
+  note           String?     @db.VarChar(140)
+  idempotencyKey String      @unique @map("idempotency_key") @db.Uuid
+  qrCodeId       String?     @map("qr_code_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  acceptedAt     DateTime?   @map("accepted_at") @db.Timestamptz(6)
+  readyAt        DateTime?   @map("ready_at") @db.Timestamptz(6)
+  completedAt    DateTime?   @map("completed_at") @db.Timestamptz(6)
+  cancelledAt    DateTime?   @map("cancelled_at") @db.Timestamptz(6)
+  qrCode         QrCode?     @relation(fields: [qrCodeId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+
+  @@unique([businessDate, orderNumber])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([businessDate, status])
+  @@index([updatedAt])
+  @@map("orders")
+}
+
+// Immutable snapshot of what was sold, independent of later product edits.
+model OrderItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  productId      String?  @map("product_id") @db.Uuid
+  productName    String   @map("product_name")
+  unitPricePaise Int      @map("unit_price_paise")
+  quantity       Int
+  subtotalPaise  Int      @map("subtotal_paise")
+  /// Cart order, so tickets list items in the order the customer added them
+  position       Int      @default(0)
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("settings")
+}
+
+// Atomic per-day token counter, see docs/database-design.md.
+model OrderCounter {
+  businessDate DateTime @id @map("business_date") @db.Date
+  lastNumber   Int      @map("last_number")
+
+  @@map("order_counters")
+}

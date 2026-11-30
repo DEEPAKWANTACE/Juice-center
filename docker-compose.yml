@@ -1,0 +1,36 @@
+# Local convenience: a Postgres database for development (optional)
+#   docker compose up -d db
+# or the whole app in containers:
+#   AUTH_SECRET=$(openssl rand -base64 48) ADMIN_EMAIL=you@shop.com ADMIN_PASSWORD='a long passphrase' docker compose up --build
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: qr_menu
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d qr_menu"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/qr_menu?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      TRUSTED_PROXY_HOPS: "0"
+    volumes: ["uploads:/data/uploads"]
+
+volumes:
+  pgdata:
+  uploads:
